@@ -12,6 +12,15 @@ def get_user_id(conn):
         else:
             return row[0]
 
+def get_active_habits(conn, user_id):
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "SELECT habit_id, name FROM habits "
+            "WHERE user_id = %s AND is_active = TRUE ORDER BY name",
+            (user_id,),
+        )
+        return cursor.fetchall()
+
 def ask_number(prompt, low, high, whole=False):
     while True:
         answer = input(prompt)
@@ -68,6 +77,48 @@ def save_checkin(conn, user_id, data):
     with conn.cursor() as cur:
         cur.execute(sql, params)
 
+def ask_habit_checkin(habits):
+    if not habits:
+        print("No active habits to check in.")
+        return []
+
+    print("Select the habits you completed today:")
+    for index, (_, habit_name) in enumerate(habits, start=1):
+        print(f"{index}. {habit_name}")
+
+    while True:
+        answer = input(
+            "Enter habit numbers separated by commas, or press Enter for none: "
+        ).strip()
+        if not answer:
+            return []
+
+        choices = [choice.strip() for choice in answer.split(",")]
+        if any(not choice.isdigit() for choice in choices):
+            print("Please enter valid habit numbers separated by commas.")
+            continue
+
+        selected = [int(choice) for choice in choices]
+        if len(set(selected)) != len(selected):
+            print("Please select each habit only once.")
+            continue
+        if any(choice < 1 or choice > len(habits) for choice in selected):
+            print(f"Please enter numbers between 1 and {len(habits)}.")
+            continue
+
+        return [habits[choice - 1][0] for choice in selected]
+
+
+def save_habit_checkin(conn, habit_id, done):
+    sql = """
+        INSERT INTO habit_checks (habit_id, check_date, done)
+        VALUES (%s, %s, %s)
+        ON CONFLICT (habit_id, check_date)
+        DO UPDATE SET done = EXCLUDED.done
+    """
+    with conn.cursor() as cur:
+        cur.execute(sql, (habit_id, date.today(), done))
+
 def show_recent(conn, user_id, limit=7):
     sql = """
         select checkin_date, sleep_hours, mood, energy, productivity
@@ -87,5 +138,9 @@ if __name__ == "__main__":
         user_id = get_user_id(conn)
         data = ask_checkin()
         save_checkin(conn, user_id, data)
+        habits = get_active_habits(conn, user_id)
+        completed_habits = ask_habit_checkin(habits)
+        for habit_id, _ in habits:
+            save_habit_checkin(conn, habit_id, habit_id in completed_habits)
         print("Check-in saved.")
         show_recent(conn, user_id)
