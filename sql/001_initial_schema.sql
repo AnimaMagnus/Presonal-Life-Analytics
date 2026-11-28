@@ -143,17 +143,10 @@ insert into categories (user_id, name, kind) values
     (NULL, 'Salary', 'income'),
     (NULL, 'Side income', 'income'),
     (NULL, 'Other', 'income');
-<<<<<<< HEAD
 
 insert into users(email, display_name) values('magnusshalnev@gmail.com', 'AnimaMagnus');
 
 select daily_checkins.checkin_date, daily_checkins.updated_at, daily_checkins.sleep_hours, daily_checkins.mood, daily_checkins.energy,
        daily_checkins.productivity, daily_checkins.went_well, daily_checkins.was_hard, daily_checkins.gratitude
         from life.daily_checkins
-
-alter table habits
-drop column title
-
-select * from habits
-=======
->>>>>>> 2f02936153e92fcd436ff143b0db9f54a5dffbbb
+select * from habit_checks
