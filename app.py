@@ -10,7 +10,6 @@ from src.queries import get_checkins, get_habit_progress, get_habits
 from src.utils import get_user_id
 
 
-# ---------- Page 1: Dashboard (read only) ----------
 def page_dashboard(conn, user_id):
     st.header("Dashboard")
 
@@ -51,13 +50,10 @@ def page_dashboard(conn, user_id):
         st.dataframe(habits_df, hide_index=True)
 
 
-# ---------- Page 2: Check-in form ----------
 def page_checkin(conn, user_id):
     st.header("Daily check-in")
     habits = get_habits(conn, user_id)
 
-    # Everything inside st.form is sent together when the button is pressed.
-    # Without a form, Streamlit would re-run the page on every single change.
     with st.form("checkin_form"):
         checkin_date = st.date_input("Date", value=date.today(), max_value=date.today())
         sleep = st.number_input("Sleep hours", min_value=0.0, max_value=24.0, value=7.0, step=0.5)
@@ -97,8 +93,6 @@ def page_checkin(conn, user_id):
         conn.commit()
         st.success(f"Check-in for {checkin_date} saved. Saving the same date again overwrites it.")
 
-
-# ---------- Page 3: Habits ----------
 def page_habits(conn, user_id):
     st.header("Habits")
 
@@ -123,7 +117,6 @@ def page_habits(conn, user_id):
             else:
                 st.warning(f"'{name}' is archived. Reactivate it in the section below.")
 
-    # Load the list AFTER the form, so a habit just added already shows up.
     habits = get_habits(conn, user_id, include_inactive=True)
 
     st.subheader("Your habits")
@@ -152,15 +145,13 @@ def page_habits(conn, user_id):
         if st.button("Archive"):
             set_habit_active(conn, user_id, habit_id, False)
             conn.commit()
-            st.rerun()  # re-run so the table above shows the new status
+            st.rerun()
     else:
         if st.button("Reactivate"):
             set_habit_active(conn, user_id, habit_id, True)
             conn.commit()
             st.rerun()
 
-
-# ---------- App entry ----------
 def main():
     st.set_page_config(page_title="Life Analytics", layout="wide")
     st.title("Life Analytics")
