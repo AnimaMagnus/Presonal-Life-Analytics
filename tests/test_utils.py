@@ -9,8 +9,6 @@ def feed(monkeypatch, answers):
     monkeypatch.setattr("builtins.input", lambda prompt="": next(remaining))
 
 
-# ---------- ask_number ----------
-
 def test_ask_number_returns_valid_number(monkeypatch):
     feed(monkeypatch, ["7.5"])
     assert ask_number("Sleep: ", 0, 24) == 7.5
@@ -57,8 +55,6 @@ def test_ask_number_empty_without_default_asks_again(monkeypatch, capsys):
     assert "valid number" in capsys.readouterr().out
 
 
-# ---------- ask_choice ----------
-
 def test_ask_choice_is_case_insensitive(monkeypatch):
     feed(monkeypatch, ["WEEK"])
     assert ask_choice("Period: ", ("day", "week", "month")) == "week"
@@ -74,8 +70,6 @@ def test_ask_choice_default_on_enter(monkeypatch):
     feed(monkeypatch, [""])
     assert ask_choice("Period: ", ("day", "week"), default="day") == "day"
 
-
-# ---------- ask_yes_no ----------
 
 @pytest.mark.parametrize(
     "answer, expected",

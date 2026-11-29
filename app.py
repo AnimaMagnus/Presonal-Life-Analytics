@@ -3,11 +3,20 @@ from datetime import date, timedelta
 import pandas as pd
 import streamlit as st
 
+from src.analytics import current_streak
 from src.checkin import save_checkin, save_habit_counts
 from src.db import get_connection
 from src.habit import find_habit, save_habit, set_habit_active
-from src.queries import get_checkins, get_habit_progress, get_habits
+from src.queries import (
+    get_checkin_dates,
+    get_checkin_on,
+    get_checkins,
+    get_habit_counts_on,
+    get_habit_progress,
+    get_habits,
+)
 from src.utils import get_user_id
+from views import finance, goals, journal, skills, tasks
 
 
 def page_dashboard(conn, user_id):
@@ -26,13 +35,15 @@ def page_dashboard(conn, user_id):
     else:
         df = pd.DataFrame(checkins)
         df["checkin_date"] = pd.to_datetime(df["checkin_date"])
-        df["sleep_hours"] = df["sleep_hours"].astype(float)  # Decimal -> float
+        df["sleep_hours"] = df["sleep_hours"].astype(float)
         df = df.set_index("checkin_date")
 
-        col1, col2, col3 = st.columns(3)
+        streak = current_streak(get_checkin_dates(conn, user_id), end)
+        col1, col2, col3, col4 = st.columns(4)
         col1.metric("Average sleep", f"{df['sleep_hours'].mean():.1f} h")
         col2.metric("Average mood", f"{df['mood'].mean():.1f} / 5")
         col3.metric("Days checked in", f"{len(df)} of {days}")
+        col4.metric("Check-in streak", f"{streak} days")
 
         st.caption("Sleep hours")
         st.line_chart(df["sleep_hours"])
@@ -50,19 +61,44 @@ def page_dashboard(conn, user_id):
         st.dataframe(habits_df, hide_index=True)
 
 
+def _saved(existing, key, default):
+    """A saved value, or the default when nothing is saved (0 counts as saved)."""
+    value = existing.get(key)
+    return default if value is None else value
+
+
 def page_checkin(conn, user_id):
     st.header("Daily check-in")
     habits = get_habits(conn, user_id)
 
+    checkin_date = st.date_input("Date", value=date.today(), max_value=date.today())
+    existing = get_checkin_on(conn, user_id, checkin_date) or {}
+    saved_counts = get_habit_counts_on(conn, user_id, checkin_date)
+    if existing:
+        st.caption("You already checked in on this day. Saving will overwrite it.")
+    day = str(checkin_date)
     with st.form("checkin_form"):
-        checkin_date = st.date_input("Date", value=date.today(), max_value=date.today())
-        sleep = st.number_input("Sleep hours", min_value=0.0, max_value=24.0, value=7.0, step=0.5)
-        mood = st.slider("Mood", 1, 5, 3)
-        energy = st.slider("Energy", 1, 5, 3)
-        productivity = st.slider("Productivity", 1, 5, 3)
-        gratitude = st.text_input("What are you grateful for today?")
-        went_well = st.text_input("What went well today?")
-        was_hard = st.text_input("What went hard today?")
+        sleep = st.number_input(
+            "Sleep hours", min_value=0.0, max_value=24.0, step=0.5,
+            value=float(_saved(existing, "sleep_hours", 7.0)), key=f"sleep_{day}",
+        )
+        mood = st.slider("Mood", 1, 5, _saved(existing, "mood", 3), key=f"mood_{day}")
+        energy = st.slider("Energy", 1, 5, _saved(existing, "energy", 3), key=f"energy_{day}")
+        productivity = st.slider(
+            "Productivity", 1, 5, _saved(existing, "productivity", 3), key=f"productivity_{day}"
+        )
+        gratitude = st.text_input(
+            "What are you grateful for today?",
+            value=_saved(existing, "gratitude", ""), key=f"gratitude_{day}",
+        )
+        went_well = st.text_input(
+            "What went well today?",
+            value=_saved(existing, "went_well", ""), key=f"went_well_{day}",
+        )
+        was_hard = st.text_input(
+            "What went hard today?",
+            value=_saved(existing, "was_hard", ""), key=f"was_hard_{day}",
+        )
 
         counts = {}
         if habits:
@@ -73,8 +109,9 @@ def page_checkin(conn, user_id):
                     f"(target {habit['target_count']} per {habit['target_period']})"
                 )
                 counts[habit["habit_id"]] = st.number_input(
-                    label, min_value=0, max_value=100, value=0, step=1,
-                    key=f"habit_{habit['habit_id']}",
+                    label, min_value=0, max_value=100, step=1,
+                    value=int(saved_counts.get(habit["habit_id"], 0)),
+                    key=f"habit_{habit['habit_id']}_{day}",
                 )
         submitted = st.form_submit_button("Save check-in")
 
@@ -91,7 +128,8 @@ def page_checkin(conn, user_id):
         save_checkin(conn, user_id, checkin_date, data)
         save_habit_counts(conn, checkin_date, {k: int(v) for k, v in counts.items()})
         conn.commit()
-        st.success(f"Check-in for {checkin_date} saved. Saving the same date again overwrites it.")
+        st.success(f"Check-in for {checkin_date} saved.")
+
 
 def page_habits(conn, user_id):
     st.header("Habits")
@@ -146,26 +184,33 @@ def page_habits(conn, user_id):
             set_habit_active(conn, user_id, habit_id, False)
             conn.commit()
             st.rerun()
-    else:
-        if st.button("Reactivate"):
-            set_habit_active(conn, user_id, habit_id, True)
-            conn.commit()
-            st.rerun()
+    elif st.button("Reactivate"):
+        set_habit_active(conn, user_id, habit_id, True)
+        conn.commit()
+        st.rerun()
+
+
+PAGES = {
+    "Dashboard": page_dashboard,
+    "Check-in": page_checkin,
+    "Habits": page_habits,
+    "Tasks": tasks.render,
+    "Finance": finance.render,
+    "Goals": goals.render,
+    "Skills": skills.render,
+    "Journal": journal.render,
+}
+
 
 def main():
     st.set_page_config(page_title="Life Analytics", layout="wide")
     st.title("Life Analytics")
 
-    page = st.sidebar.radio("Go to", ["Dashboard", "Check-in", "Habits"])
+    page = st.sidebar.radio("Go to", list(PAGES))
 
     with get_connection() as conn:
         user_id = get_user_id(conn)
-        if page == "Dashboard":
-            page_dashboard(conn, user_id)
-        elif page == "Check-in":
-            page_checkin(conn, user_id)
-        else:
-            page_habits(conn, user_id)
+        PAGES[page](conn, user_id)
 
 
 main()
