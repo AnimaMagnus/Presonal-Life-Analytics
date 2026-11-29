@@ -45,3 +45,19 @@ def ask_choice(prompt, options, default=None):
         if answer in options:
             return answer
         print(f"Please choose one of: {', '.join(options)}.")
+
+
+def ask_yes_no(prompt, default=None):
+    """Ask until the answer is yes or no. Returns True or False.
+
+    If `default` is given, pressing Enter returns it.
+    """
+    while True:
+        answer = input(prompt).strip().lower()
+        if answer == "" and default is not None:
+            return default
+        if answer in ("y", "yes"):
+            return True
+        if answer in ("n", "no"):
+            return False
+        print("Please answer y or n.")

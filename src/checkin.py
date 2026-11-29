@@ -1,17 +1,8 @@
 from datetime import date
 
 from src.db import get_connection
+from src.queries import get_habits, get_recent_checkins
 from src.utils import get_user_id, ask_number
-
-
-def get_active_habits(conn, user_id):
-    with conn.cursor() as cursor:
-        cursor.execute(
-            "SELECT habit_id, name FROM habits "
-            "WHERE user_id = %s AND is_active = TRUE ORDER BY name",
-            (user_id,),
-        )
-        return cursor.fetchall()
 
 
 def ask_checkin():
@@ -56,77 +47,62 @@ def save_checkin(conn, user_id, checkin_date, data):
         cur.execute(sql, params)
 
 
-def ask_habit_checkin(habits):
+def ask_habit_counts(habits):
+    """Ask how many times each habit was done today. Returns {habit_id: times}."""
     if not habits:
         print("No active habits to check in.")
-        return set()
+        return {}
 
-    print("Select the habits you completed today:")
-    for index, (_, habit_name) in enumerate(habits, start=1):
-        print(f"{index}. {habit_name}")
-
-    while True:
-        answer = input(
-            "Enter habit numbers separated by commas, or press Enter for none: "
-        ).strip()
-        if not answer:
-            return set()
-
-        choices = [choice.strip() for choice in answer.split(",")]
-        if any(not choice.isdigit() for choice in choices):
-            print("Please enter valid habit numbers separated by commas.")
-            continue
-
-        selected = [int(choice) for choice in choices]
-        if len(set(selected)) != len(selected):
-            print("Please select each habit only once.")
-            continue
-        if any(choice < 1 or choice > len(habits) for choice in selected):
-            print(f"Please enter numbers between 1 and {len(habits)}.")
-            continue
-
-        return {habits[choice - 1][0] for choice in selected}
+    print("How many times did you do each habit today? (Enter = 0)")
+    counts = {}
+    for habit in habits:
+        prompt = (
+            f"{habit['name']} "
+            f"(target {habit['target_count']} per {habit['target_period']}): "
+        )
+        counts[habit["habit_id"]] = ask_number(prompt, 0, 100, whole=True, default=0)
+    return counts
 
 
-def save_habit_checkin(conn, habit_id, check_date, done):
+def save_habit_counts(conn, check_date, counts):
     sql = """
-        INSERT INTO habit_checks (habit_id, check_date, done)
+        INSERT INTO habit_checks (habit_id, check_date, times_done)
         VALUES (%s, %s, %s)
         ON CONFLICT (habit_id, check_date)
-        DO UPDATE SET done = EXCLUDED.done
+        DO UPDATE SET times_done = EXCLUDED.times_done
     """
     with conn.cursor() as cur:
-        cur.execute(sql, (habit_id, check_date, done))
+        for habit_id, times_done in counts.items():
+            cur.execute(sql, (habit_id, check_date, times_done))
 
 
 def show_recent(conn, user_id, limit=7):
-    sql = """
-        SELECT checkin_date, sleep_hours, mood, energy, productivity
-        FROM daily_checkins
-        WHERE user_id = %s
-        ORDER BY checkin_date DESC
-        LIMIT %s
-    """
-    with conn.cursor() as cur:
-        cur.execute(sql, (user_id, limit))
-        rows = cur.fetchall()
-    for day, sleep, mood, energy, productivity in rows:
+    for row in get_recent_checkins(conn, user_id, limit):
         print(
-            f"Date: {day}, Sleep: {sleep}, Mood: {mood}, "
-            f"Energy: {energy}, Productivity: {productivity}"
+            f"Date: {row['checkin_date']}, Sleep: {row['sleep_hours']}, "
+            f"Mood: {row['mood']}, Energy: {row['energy']}, "
+            f"Productivity: {row['productivity']}"
         )
 
 
-if __name__ == "__main__":
-    today = date.today()  
+def main():
+    today = date.today()
     with get_connection() as conn:
         user_id = get_user_id(conn)
+        habits = get_habits(conn, user_id)
+
+        # 1. Ask everything first. Nothing is written yet, so Ctrl+C is harmless.
         data = ask_checkin()
+        counts = ask_habit_counts(habits)
+
+        # 2. Then save everything and commit once.
         save_checkin(conn, user_id, today, data)
-        habits = get_active_habits(conn, user_id)
-        completed = ask_habit_checkin(habits)
-        for habit_id, _ in habits:
-            save_habit_checkin(conn, habit_id, today, habit_id in completed)
+        save_habit_counts(conn, today, counts)
         conn.commit()
         print("Check-in saved.")
+
         show_recent(conn, user_id)
+
+
+if __name__ == "__main__":
+    main()
