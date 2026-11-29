@@ -14,10 +14,6 @@ def get_user_id(conn):
 
 
 def ask_number(prompt, low, high, whole=False, default=None):
-    """Ask until the answer is a number in [low, high].
-
-    If `default` is given, pressing Enter returns it.
-    """
     while True:
         answer = input(prompt).strip()
         if answer == "" and default is not None:
@@ -37,7 +33,6 @@ def ask_number(prompt, low, high, whole=False, default=None):
 
 
 def ask_choice(prompt, options, default=None):
-    """Ask until the answer is one of `options` (case-insensitive)."""
     while True:
         answer = input(prompt).strip().lower()
         if answer == "" and default is not None:
@@ -48,10 +43,6 @@ def ask_choice(prompt, options, default=None):
 
 
 def ask_yes_no(prompt, default=None):
-    """Ask until the answer is yes or no. Returns True or False.
-
-    If `default` is given, pressing Enter returns it.
-    """
     while True:
         answer = input(prompt).strip().lower()
         if answer == "" and default is not None:

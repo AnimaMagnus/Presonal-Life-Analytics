@@ -91,11 +91,9 @@ def main():
         user_id = get_user_id(conn)
         habits = get_habits(conn, user_id)
 
-        # 1. Ask everything first. Nothing is written yet, so Ctrl+C is harmless.
         data = ask_checkin()
         counts = ask_habit_counts(habits)
 
-        # 2. Then save everything and commit once.
         save_checkin(conn, user_id, today, data)
         save_habit_counts(conn, today, counts)
         conn.commit()

@@ -44,7 +44,6 @@ def save_habit(conn, user_id, habit_name, target_count=1, target_period="day"):
 
 
 def set_habit_active(conn, user_id, habit_id, is_active):
-    # user_id in the WHERE clause: you can only change your own habits.
     sql = "UPDATE habits SET is_active = %s WHERE habit_id = %s AND user_id = %s"
     with conn.cursor() as cursor:
         cursor.execute(sql, (is_active, habit_id, user_id))
@@ -112,7 +111,7 @@ def main():
                 show_habits(get_habits(conn, user_id, include_inactive=True))
             elif choice == "3":
                 archive_habit(conn, user_id)
-            conn.commit()  # one commit per finished action
+            conn.commit()
 
 
 if __name__ == "__main__":
